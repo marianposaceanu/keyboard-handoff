@@ -47,9 +47,26 @@ Wake the clamshell Mac with its mouse if it’s asleep. If a failed handoff leav
 
 ## How it works
 
-Each Mac generates a local identity. The initial approval trusts the public key advertised by the Mac name you select in Bonjour. Later connections authenticate with TLS using a key the two Macs derive automatically. Keystrokes go directly to the Mac connected to the keyboard over Bluetooth.
+Press **⌃⌥⌘K** while typing on Mac A. The Macs coordinate over the local network, and the keyboard sends keystrokes directly to whichever Mac it’s connected to over Bluetooth.
 
-The sending Mac waits for the other Mac to accept before releasing the keyboard. If the receiver confirms that it couldn’t connect, the sender attempts to recover the keyboard. macOS exposes pairing through IOBluetooth and the app uses an undocumented IOBluetooth selector to forget the keyboard on the sending Mac. A macOS update can affect this behavior. [Apple’s pairing API](https://developer.apple.com/documentation/iobluetooth/iobluetoothdevicepair)
+```text
+Magic Keyboard                  Mac A                      Mac B
+       |                          |                          |
+       |------- Shortcut -------->|                          |
+       |                          |---- Offer keyboard ----->|
+       |                          |<--------- Ready ---------|
+       |<-------- Unpair ---------|                          |
+       |                          |------ Connect now ------>|
+       |<-------------- Pair over Bluetooth ---------------->|
+       |                          |<------- Connected -------|
+       |------------ Keystrokes over Bluetooth ------------->|
+```
+
+Press the same shortcut on Mac B to send the keyboard back. If Mac B can’t accept the offer, Mac A keeps its connection. If Mac B reports a connection failure after Mac A releases the keyboard, Mac A tries to reconnect.
+
+Each Mac generates a local identity. The initial approval trusts the public key advertised by the Mac name you select in Bonjour. Later connections authenticate with TLS using a key the two Macs derive automatically.
+
+macOS exposes pairing through IOBluetooth and the app uses an undocumented IOBluetooth selector to forget the keyboard on the sending Mac. A macOS update can affect this behavior. [Apple’s pairing API](https://developer.apple.com/documentation/iobluetooth/iobluetoothdevicepair)
 
 ## Command line
 
