@@ -85,6 +85,7 @@ final class BluetoothKeyboards: NSObject, IOBluetoothDevicePairDelegate {
         }
 
         try await pair(target)
+        if isConnected(keyboard) { return }
         guard await openConnection(to: keyboard.address) else {
             throw HandoffError.message("The keyboard paired, but couldn’t connect.")
         }
@@ -98,16 +99,16 @@ final class BluetoothKeyboards: NSObject, IOBluetoothDevicePairDelegate {
             throw HandoffError.message("This macOS version can’t release the keyboard automatically.")
         }
 
+        let release = BluetoothRelease()
+        let notification = device.register(forDisconnectNotification: release,
+            selector: #selector(BluetoothRelease.disconnected(_:device:)))
+        defer { notification?.unregister() }
+
         _ = device.perform(Self.removeSelector)
-        // The Bluetooth daemon removes the bond asynchronously and the old handle can be stale.
-        try await Task.sleep(for: .milliseconds(500))
-        let clock = ContinuousClock()
-        let deadline = clock.now + .seconds(6)
-        while IOBluetoothDevice(addressString: address)?.isConnected() == true {
-            guard clock.now < deadline else {
-                throw HandoffError.message("macOS didn’t release the keyboard.")
-            }
-            try await Task.sleep(for: .milliseconds(150))
+        try await release.wait {
+            // The old handle can outlive the bond, especially when replacing a stale pairing.
+            guard let current = IOBluetoothDevice(addressString: address) else { return true }
+            return !current.isConnected() && !current.isPaired()
         }
     }
 
@@ -191,5 +192,37 @@ final class BluetoothKeyboards: NSObject, IOBluetoothDevicePairDelegate {
         Task { @MainActor in
             finishPairing(id, error: .message("Pair this keyboard in System Settings first."), stop: true)
         }
+    }
+}
+
+final class BluetoothRelease: NSObject, Sendable {
+    private let updates = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+
+    @objc func disconnected(_ notification: IOBluetoothUserNotification?, device: IOBluetoothDevice?) {
+        updates.continuation.yield()
+    }
+
+    @MainActor
+    func wait(timeout: Duration = .seconds(6), until released: () -> Bool) async throws {
+        if released() { return }
+
+        // A disconnected device with a stale bond may never send a disconnect event.
+        let fallback = Task { [updates] in
+            let clock = ContinuousClock()
+            let deadline = clock.now + timeout
+            defer { updates.continuation.finish() }
+            var interval = Duration.milliseconds(20)
+            while clock.now < deadline {
+                try await clock.sleep(until: min(clock.now + interval, deadline), tolerance: .milliseconds(2))
+                updates.continuation.yield()
+                interval = min(interval * 2, .milliseconds(150))
+            }
+        }
+        defer { fallback.cancel() }
+        for await _ in updates.stream {
+            if released() { return }
+        }
+        try Task.checkCancellation()
+        throw HandoffError.message("macOS didn’t release the keyboard.")
     }
 }
