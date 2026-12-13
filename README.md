@@ -88,3 +88,13 @@ core="/Applications/Keyboard Handoff.app/Contents/MacOS/keyboard-handoff-core"
 ## Verification
 
 Run `scripts/check.sh` for peer-authentication tests, an isolated core/CLI lifecycle check, and verification of the signed universal bundle. A physical acceptance test requires two Macs and the wireless keyboard. Send it in both directions, type on each destination, hide the icon, then send again with the global shortcut.
+
+### Measuring handoff latency
+
+Run this on either Mac before pressing **⌃⌥⌘K**.
+
+```sh
+log stream --level debug --predicate 'subsystem == "local.keyboard-handoff" AND category == "latency"'
+```
+
+After a successful switch, the sender reports the total time from starting the handoff to receiving confirmation. It breaks that time down into the readiness check, Bluetooth release, and the wait for the other Mac to connect and reply. The receiver reports its own Bluetooth connection time. That interval is part of the sender’s wait. These measurements end at connection confirmation. Keystroke latency requires a separate input test.

@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import Network
 import Observation
+import OSLog
 
 enum HandoffRequest: Codable, Sendable {
     case offer(Keyboard)
@@ -25,6 +26,7 @@ enum HandoffAction: String, Codable {
 final class HandoffModel {
     private static let peerSetting = "trustedMac"
     private static let keyboardSetting = "keyboard"
+    private static let timing = Logger(subsystem: "local.keyboard-handoff", category: "latency")
 
     private let bluetooth = BluetoothKeyboards()
     private let defaults = UserDefaults(suiteName: "local.keyboard-handoff")!
@@ -131,6 +133,7 @@ final class HandoffModel {
 
         isBusy = true
         defer { isBusy = false }
+        let started = ContinuousClock.now
         var released = false
         var connectionRequested = false
         let channel = PeerConnection(to: destination.endpoint, key: peerKey)
@@ -155,8 +158,10 @@ final class HandoffModel {
 
             status = "Sending \(keyboard.name) to \(destination.name)…"
             channel.setTimeout(.seconds(12))
+            let ready = ContinuousClock.now
             released = true
             try await bluetooth.release(keyboard)
+            let disconnected = ContinuousClock.now
             channel.setTimeout(.seconds(95))
             connectionRequested = true
             try await channel.send(HandoffAction.connect)
@@ -164,6 +169,13 @@ final class HandoffModel {
 
             switch result {
             case .connected:
+                let confirmed = ContinuousClock.now
+                Self.timing.debug("""
+                    Handoff in \(started.duration(to: confirmed).milliseconds) ms. \
+                    Ready \(started.duration(to: ready).milliseconds) ms, \
+                    release \(ready.duration(to: disconnected).milliseconds) ms, \
+                    remote connection and reply \(disconnected.duration(to: confirmed).milliseconds) ms.
+                    """)
                 status = "\(keyboard.name) is on \(destination.name)."
             case .refused(let message):
                 await restore(keyboard, after: message)
@@ -241,7 +253,9 @@ final class HandoffModel {
 
         status = "Connecting \(offered.name)…"
         do {
+            let started = ContinuousClock.now
             try await bluetooth.connect(offered)
+            Self.timing.debug("Bluetooth connection took \(started.duration(to: .now).milliseconds) ms.")
         } catch {
             status = error.localizedDescription
             try await channel.send(HandoffReply.refused(status))
@@ -283,5 +297,11 @@ final class HandoffModel {
 
     private func save<Value: Encodable>(_ value: Value, key: String) {
         defaults.set(try? JSONEncoder().encode(value), forKey: key)
+    }
+}
+
+private extension Duration {
+    var milliseconds: Int64 {
+        components.seconds * 1_000 + components.attoseconds / 1_000_000_000_000_000
     }
 }
