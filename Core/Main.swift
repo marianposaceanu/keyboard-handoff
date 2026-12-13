@@ -1,5 +1,5 @@
-import AppKit
 import Darwin
+import Foundation
 import Observation
 
 @main
@@ -54,8 +54,6 @@ enum CoreMain {
         }
         guard bound == 0, listen(fd, 8) == 0 else { throw IPCError.message("Cannot listen on core socket.") }
         defer { unlink(path) }
-        let app = NSApplication.shared
-        app.setActivationPolicy(.prohibited)
         let model = HandoffModel()
         #if HANDOFF_FIXTURE
         let hotkey: GlobalHotKey? = nil
@@ -85,7 +83,9 @@ enum CoreMain {
                 if stopping { exit(0) }
             }
         }
-        withExtendedLifetime(hotkey) { app.run() }
+        try withExtendedLifetime(hotkey) {
+            try GlobalHotKey.runEventLoop()
+        }
     }
 }
 

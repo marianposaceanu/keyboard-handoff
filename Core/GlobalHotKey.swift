@@ -1,10 +1,28 @@
 import Carbon
+import Foundation
 
 @MainActor
 final class GlobalHotKey {
     private var eventHandler: EventHandlerRef?
     private var hotKey: EventHotKeyRef?
     private let action: @MainActor () async -> Void
+
+    // Pump Carbon shortcuts and the main run loop without starting a second NSApplication.
+    static func runEventLoop() throws {
+        let dispatcher = GetEventDispatcherTarget()
+        let waitForever: EventTimeout = -1
+        while true {
+            try autoreleasepool {
+                var event: EventRef?
+                let result = ReceiveNextEvent(0, nil, waitForever, true, &event)
+                guard result == noErr, let event else {
+                    throw HandoffError.message("The shortcut event loop stopped (\(result)).")
+                }
+                SendEventToEventTarget(event, dispatcher)
+                ReleaseEvent(event)
+            }
+        }
+    }
 
     init?(action: @escaping @MainActor () async -> Void) {
         self.action = action
