@@ -16,6 +16,7 @@ final class StatusMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
     private var state: Snapshot?
+    private var menuIsOpen = false
     private var revision = 0
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -28,7 +29,16 @@ final class StatusMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
         request(.status, start: true)
     }
 
-    func menuWillOpen(_ menu: NSMenu) { request(.status) }
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        if menu.numberOfItems == 0, let state { populateMenu(state) }
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        menuIsOpen = true
+        request(.status)
+    }
+
+    func menuDidClose(_ menu: NSMenu) { menuIsOpen = false }
     @objc private func coreChanged() { request(.status) }
 
     private func request(_ command: Command, start: Bool = false, quit: Bool = false) {
@@ -87,11 +97,16 @@ final class StatusMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func display(_ snapshot: Snapshot) {
         guard state != snapshot else { return }
+        if state?.busy != snapshot.busy {
+            item.button?.image = snapshot.busy ? StatusIcon.sending : StatusIcon.ready
+        }
+        item.button?.toolTip = snapshot.status
         state = snapshot
         menu.removeAllItems()
-        item.button?.image = StatusIcon.image(sending: snapshot.busy)
-        item.button?.toolTip = snapshot.status
+        if menuIsOpen { populateMenu(snapshot) }
+    }
 
+    private func populateMenu(_ snapshot: Snapshot) {
         if let peer = snapshot.peer {
             action("Send to " + peer + (snapshot.shortcut ? "    ⌃⌥⌘K" : ""), symbol: "arrow.right", .send,
                    enabled: snapshot.reachable && snapshot.keyboard != nil && !snapshot.busy)

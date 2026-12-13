@@ -2,7 +2,10 @@ import AppKit
 
 @MainActor
 enum StatusIcon {
-    static func image(sending: Bool) -> NSImage {
+    static let ready = image(sending: false)
+    static let sending = image(sending: true)
+
+    private static func image(sending: Bool) -> NSImage {
         let title = sending ? "Sending keyboard" : "Keyboard Handoff"
         let size = NSSize(width: 22, height: 18)
         let glyph = NSImage(systemSymbolName: "keyboard", accessibilityDescription: title)
