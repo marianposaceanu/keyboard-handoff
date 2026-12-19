@@ -8,6 +8,17 @@ The keyboard icon opens a native AppKit menu. **Hide Menu Bar Icon** closes that
 
 [Contributing](CONTRIBUTING.md) · [Releases](RELEASING.md) · [CI](https://github.com/marianposaceanu/keyboard-handoff/actions/workflows/ci.yml)
 
+## Install with Homebrew
+
+Run these commands on both Macs. The formula builds the app locally with Swift 6 from the Command Line Tools or Xcode.
+
+```sh
+brew install marianposaceanu/tap/keyboard-handoff
+keyboard-handoff
+```
+
+Continue with [Set up](#set-up). The launcher opens the app inside the Homebrew prefix. For the CLI examples, use `core="$(brew --prefix marianposaceanu/tap/keyboard-handoff)/libexec/Keyboard Handoff.app/Contents/MacOS/keyboard-handoff-core"`. Choose **Stop Handoff & Quit** before upgrading.
+
 ## Architecture
 
 ```text
